@@ -16,17 +16,20 @@ import android.widget.TextView;
 /** Utilidades para construir la interfaz con letras grandes y botones claros. */
 public class Ui {
 
-    public static final int PRIMARIO = 0xFF1F4E79;
-    public static final int TINTA = 0xFF1B1F24;
-    public static final int GRIS = 0xFF5B6470;
-    public static final int VERDE = 0xFF2E7D32;
-    public static final int VERDE_CLARO = 0xFFE3F1E4;
-    public static final int ROJO = 0xFFC62828;
-    public static final int ROJO_CLARO = 0xFFFBE4E4;
-    public static final int AMBAR = 0xFF9A5B00;
-    public static final int AMBAR_CLARO = 0xFFFFF1D6;
+    public static final int PRIMARIO = 0xFF006657;
+    public static final int TINTA = 0xFF10312B;
+    public static final int GRIS = 0xFF5E625F;
+    public static final int VERDE = 0xFF235B4E;
+    public static final int VERDE_CLARO = 0xFFDCEDE8;
+    public static final int ROJO = 0xFF9F2241;
+    public static final int ROJO_CLARO = 0xFFF5E1E6;
+    public static final int AMBAR = 0xFF7A5A2B;
+    public static final int AMBAR_CLARO = 0xFFF3EBDD;
     public static final int BLANCO = 0xFFFFFFFF;
-    public static final int FONDO_BOTON = 0xFFE6ECF3;
+    public static final int FONDO_BOTON = 0xFFEFE7D7;
+    public static final int DORADO = 0xFFBC955C;
+    public static final int ARENA = 0xFFDDC9A3;
+    public static final int VERDE_OSCURO = 0xFF10312B;
 
     public static final String[] MOTIVOS = {
             "Lo olvidé",

@@ -75,7 +75,7 @@ public class Notifier {
                 .setContentIntent(fullPi)
                 .setOngoing(true)
                 .setAutoCancel(false)
-                .setColor(0xFF1F4E79);
+                .setColor(0xFF006657);
 
         if (!test) {
             Intent taken = new Intent(c, ActionReceiver.class)

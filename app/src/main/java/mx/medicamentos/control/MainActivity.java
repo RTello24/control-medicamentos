@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
         int p = Ui.dp(this, 18);
         header.setPadding(p, p, p, Ui.dp(this, 12));
         header.addView(Ui.text(this, "Mis Medicamentos", 26, Ui.BLANCO, true));
-        subtitle = Ui.text(this, "", 16, 0xFFD6E4F2, false);
+        subtitle = Ui.text(this, "", 16, Ui.ARENA, false);
         subtitle.setOnClickListener(v -> editPatient());
         header.addView(subtitle);
 
@@ -68,6 +68,9 @@ public class MainActivity extends Activity {
         }
         header.addView(tabsRow);
         root.addView(header);
+        View franja = new View(this);
+        franja.setBackgroundColor(Ui.DORADO);
+        root.addView(franja, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 4)));
 
         ScrollView sv = new ScrollView(this);
         LinearLayout inner = new LinearLayout(this);
@@ -112,8 +115,8 @@ public class MainActivity extends Activity {
         for (int i = 0; i < tabsRow.getChildCount(); i++) {
             Button t = (Button) tabsRow.getChildAt(i);
             boolean on = i == tab;
-            t.setBackground(Ui.round(this, on ? Ui.BLANCO : 0xFF2C6196, 12));
-            t.setTextColor(on ? Ui.PRIMARIO : Ui.BLANCO);
+            t.setBackground(Ui.round(this, on ? Ui.DORADO : 0xFF0D5247, 12));
+            t.setTextColor(on ? Ui.VERDE_OSCURO : Ui.BLANCO);
         }
         renderBanners();
         content.removeAllViews();

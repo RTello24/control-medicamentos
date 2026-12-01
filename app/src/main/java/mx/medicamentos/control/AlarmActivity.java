@@ -61,12 +61,14 @@ public class AlarmActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 20);
         root.setPadding(p, Ui.dp(this, 36), p, p);
-        root.setBackgroundColor(Ui.PRIMARIO);
+        root.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Ui.PRIMARIO, Ui.VERDE_OSCURO}));
 
         TextView hour = Ui.text(this, Scheduler.hhmm(test ? System.currentTimeMillis() : at), 64, Ui.BLANCO, true);
         hour.setGravity(Gravity.CENTER);
         root.addView(hour);
-        TextView sub = Ui.text(this, test ? "Prueba de alarma" : "Es hora de tomar tu medicamento", 20, 0xFFD6E4F2, false);
+        TextView sub = Ui.text(this, test ? "Prueba de alarma" : "Es hora de tomar tu medicamento", 20, Ui.ARENA, false);
         sub.setGravity(Gravity.CENTER);
         sub.setPadding(0, 0, 0, Ui.dp(this, 20));
         root.addView(sub);
@@ -95,7 +97,7 @@ public class AlarmActivity extends Activity {
         LinearLayout bottom = Ui.row(this);
         bottom.setPadding(0, Ui.dp(this, 12), 0, 0);
         if (!test) {
-            Button snooze = Ui.button(this, "Posponer 10 min", Ui.FONDO_BOTON, Ui.PRIMARIO);
+            Button snooze = Ui.button(this, "Posponer 10 min", Ui.DORADO, Ui.VERDE_OSCURO);
             snooze.setOnClickListener(v -> {
                 Notifier.cancel(this, at);
                 Scheduler.snooze(this, at, 10);

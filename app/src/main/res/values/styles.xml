@@ -4,7 +4,7 @@
         <item name="android:colorPrimary">@color/primario</item>
         <item name="android:colorPrimaryDark">@color/primario</item>
         <item name="android:colorAccent">@color/primario</item>
-        <item name="android:statusBarColor">@color/primario</item>
+        <item name="android:statusBarColor">#10312B</item>
         <item name="android:windowBackground">@color/fondo</item>
     </style>
 </resources>
