@@ -112,38 +112,62 @@ public class Scheduler {
         setExact(c, am, System.currentTimeMillis() + seconds * 1000L, pi);
     }
 
-    /** Revisa X minutos después si la toma quedó sin registrar, para avisar al cuidador. */
+    public static final String ACTION_POLL = "mx.medicamentos.control.SINCRONIZAR";
+    public static final String ACTION_PREPORT = "mx.medicamentos.control.RESUMEN_PACIENTE";
+
+    /** Paciente: 30 min después de la alarma, si sigue sin registrar, sugiere avisar al cuidador. */
     public static void scheduleCheck(Context c, long at) {
-        int min = Caregiver.delay(c);
-        if (min <= 0 || !Caregiver.configured(c)) return;
+        if (!Link.has(c)) return;
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         Intent i = new Intent(c, AlarmReceiver.class).setAction(ACTION_CHECK).putExtra(EXTRA_AT, at);
         int code = 5000000 + (int) ((at / 60000L) % 1000000L);
         PendingIntent pi = PendingIntent.getBroadcast(c, code, i,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        setQuiet(am, at + min * 60000L, pi);
+        setQuiet(am, at + 30 * 60000L, pi);
     }
 
-    /** Programa el informe diario a la hora elegida. */
+    /** Cuidador: informe a su hora. Paciente con cuidador: recordatorio a las 21:00 para enviar su resumen. */
     public static void scheduleReport(Context c) {
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-        Intent i = new Intent(c, AlarmReceiver.class).setAction(ACTION_REPORT);
-        if (!Caregiver.reportOn(c)) {
-            PendingIntent old = PendingIntent.getBroadcast(c, 3, i,
+        boolean care = Mode.caregiver(c);
+        Intent caregiverI = new Intent(c, AlarmReceiver.class).setAction(ACTION_REPORT);
+        Intent patientI = new Intent(c, AlarmReceiver.class).setAction(ACTION_PREPORT);
+        boolean on = care ? Care.reportOn(c) : Link.has(c);
+        Intent use = care ? caregiverI : patientI;
+        Intent other = care ? patientI : caregiverI;
+        PendingIntent old = PendingIntent.getBroadcast(c, 3, other,
+                PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+        if (old != null) am.cancel(old);
+        if (!on) {
+            PendingIntent cur = PendingIntent.getBroadcast(c, 3, use,
                     PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
-            if (old != null) am.cancel(old);
+            if (cur != null) am.cancel(cur);
             return;
         }
+        String hour = care ? Care.reportTime(c) : "21:00";
         Calendar day = Calendar.getInstance();
-        long when = at(Caregiver.reportTime(c), day);
+        long when = at(hour, day);
         if (when <= System.currentTimeMillis() + 1000) {
             day.add(Calendar.DAY_OF_YEAR, 1);
-            when = at(Caregiver.reportTime(c), day);
+            when = at(hour, day);
         }
-        i.putExtra(EXTRA_AT, when);
-        PendingIntent pi = PendingIntent.getBroadcast(c, 3, i,
+        use.putExtra(EXTRA_AT, when);
+        PendingIntent pi = PendingIntent.getBroadcast(c, 3, use,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         setQuiet(am, when, pi);
+    }
+
+    /** Cuidador: revisa por Bluetooth a sus pacientes cada cierto tiempo. */
+    public static void schedulePoll(Context c, int minutes) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        Intent i = new Intent(c, AlarmReceiver.class).setAction(ACTION_POLL);
+        PendingIntent pi = PendingIntent.getBroadcast(c, 4, i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        if (!Mode.caregiver(c) || Care.patients(c).isEmpty()) {
+            am.cancel(pi);
+            return;
+        }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + minutes * 60000L, pi);
     }
 
     private static void setQuiet(AlarmManager am, long when, PendingIntent pi) {

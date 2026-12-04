@@ -14,7 +14,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/** Informe de las últimas 24 horas. */
+/** Informe de las tomas en un periodo (normalmente las últimas 24 horas). */
 public class Report {
 
     private static final Locale ES = new Locale("es", "MX");
@@ -24,17 +24,23 @@ public class Report {
         String line;
     }
 
-    /** Arma el informe de las tomas programadas entre from y to. */
+    /** Informe del paciente de este teléfono. */
     public static String build(Context c, long from, long to) {
-        List<Store.Entry> log = Store.entries(c);
+        return build(Store.meds(c), Store.entries(c), Store.patient(c), from, to, System.currentTimeMillis());
+    }
+
+    /**
+     * Arma el informe. "now" es el momento hasta el que hay datos confiables
+     * (para el cuidador: la última vez que recibió datos del paciente).
+     */
+    public static String build(List<Store.Med> meds, List<Store.Entry> log, String patient,
+                               long from, long to, long now) {
         List<Row> rows = new ArrayList<>();
         int ok = 0, missed = 0, none = 0;
-        long now = System.currentTimeMillis();
-
         Calendar day = Calendar.getInstance();
         day.setTimeInMillis(to);
         for (int d = 0; d < 2; d++) {
-            for (Store.Med m : Store.meds(c)) {
+            for (Store.Med m : meds) {
                 if (!m.active) continue;
                 for (String t : m.times) {
                     long at = Scheduler.at(t, day);
@@ -61,12 +67,11 @@ public class Report {
         Collections.sort(rows, (a, b) -> Long.compare(a.at, b.at));
 
         int total = ok + missed + none;
-        String patient = Store.patient(c);
         SimpleDateFormat f = new SimpleDateFormat("EEEE d 'de' MMMM, HH:mm", ES);
         StringBuilder sb = new StringBuilder();
         sb.append("INFORME DIARIO · Mis Medicamentos\n");
-        if (!patient.isEmpty()) sb.append("Paciente: ").append(patient).append("\n");
-        sb.append("Periodo: últimas 24 h al ").append(f.format(new Date(to))).append("\n");
+        if (patient != null && !patient.isEmpty()) sb.append("Paciente: ").append(patient).append("\n");
+        sb.append("Periodo: últimas 24 h al ").append(f.format(new Date(Math.min(to, now)))).append("\n");
         if (total == 0) {
             sb.append("\nNo hubo tomas programadas en este periodo.");
             return sb.toString();
@@ -79,16 +84,7 @@ public class Report {
         return sb.toString().trim();
     }
 
-    /** Se ejecuta una vez al día a la hora configurada. */
-    public static void runDaily(Context c, long at) {
-        String text = build(c, at - 24L * 3600 * 1000, at + 60000);
-        save(c, at, text);
-        boolean sent = Caregiver.reportSms(c) && Caregiver.smsOn(c) && Caregiver.sendSms(c, text);
-        String body = (sent ? "Enviado por SMS a " + Caregiver.who(c) + ".\n\n" : "") + text;
-        Caregiver.notifyLocal(c, "Informe diario listo", body, text, 6000000 + Notifier.id(at) % 1000000);
-    }
-
-    // ---------- Informes guardados ----------
+    // ---------- Informes guardados (en el teléfono del cuidador) ----------
 
     private static SharedPreferences p(Context c) {
         return c.getSharedPreferences("informes", Context.MODE_PRIVATE);
@@ -102,12 +98,12 @@ public class Report {
             o.put("x", text);
             a.put(o);
             JSONArray out = new JSONArray();
-            for (int i = Math.max(0, a.length() - 60); i < a.length(); i++) out.put(a.get(i));
+            for (int i = Math.max(0, a.length() - 90); i < a.length(); i++) out.put(a.get(i));
             p(c).edit().putString("lista", out.toString()).apply();
         } catch (Exception ignored) { }
     }
 
-    /** Lista de informes guardados, del más reciente al más antiguo: {fecha, texto}. */
+    /** Informes guardados, del más reciente al más antiguo: {fecha, texto}. */
     public static List<String[]> saved(Context c) {
         List<String[]> out = new ArrayList<>();
         SimpleDateFormat f = new SimpleDateFormat("EEE d MMM, HH:mm", ES);

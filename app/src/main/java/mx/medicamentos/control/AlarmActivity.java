@@ -48,10 +48,13 @@ public class AlarmActivity extends Activity {
         render();
         if (!test && i.getBooleanExtra("preguntarMotivo", false)) {
             Ui.askReason(this, reason -> {
+                StringBuilder names = new StringBuilder();
                 for (Store.Med m : Scheduler.pendingAt(this, at)) {
                     Store.record(this, m, at, Store.OMITIDO, reason);
+                    if (names.length() > 0) names.append(", ");
+                    names.append(m.name);
                 }
-                afterRecord();
+                afterRecord(missedText(names.toString(), reason));
             });
         }
     }
@@ -140,11 +143,11 @@ public class AlarmActivity extends Activity {
         Button no = Ui.button(this, "✗ No lo tomé", Ui.ROJO_CLARO, Ui.ROJO);
         yes.setOnClickListener(v -> {
             Store.record(this, m, at, Store.TOMADO, "");
-            afterRecord();
+            afterRecord(null);
         });
         no.setOnClickListener(v -> Ui.askReason(this, reason -> {
             Store.record(this, m, at, Store.OMITIDO, reason);
-            afterRecord();
+            afterRecord(missedText(m.name + (m.dose.isEmpty() ? "" : " " + m.dose), reason));
         }));
         LinearLayout.LayoutParams lp = Ui.weight(1);
         lp.rightMargin = Ui.dp(this, 10);
@@ -155,10 +158,29 @@ public class AlarmActivity extends Activity {
         return card;
     }
 
-    private void afterRecord() {
+    private String missedText(String meds, String reason) {
+        String who = Store.patient(this).isEmpty() ? "El paciente" : Store.patient(this);
+        return who + " no tomó " + meds + " de las " + Scheduler.hhmm(at) + ". Motivo: " + reason + ".";
+    }
+
+    private void afterRecord(String missed) {
         Notifier.cancelIfDone(this, at);
         render();
-        if (Scheduler.pendingAt(this, at).isEmpty()) {
+        boolean done = Scheduler.pendingAt(this, at).isEmpty();
+        if (missed != null && Link.has(this)) {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("¿Avisar a tu cuidador?")
+                    .setMessage("Se abrirá WhatsApp con el mensaje listo; solo toca Enviar.")
+                    .setPositiveButton("Enviar por WhatsApp", (d, w) -> {
+                        Wa.open(this, Link.whatsapp(this, missed));
+                        if (done) finish();
+                    })
+                    .setNegativeButton("Ahora no", (d, w) -> { if (done) finish(); })
+                    .setCancelable(false)
+                    .show();
+            return;
+        }
+        if (done) {
             new Handler(Looper.getMainLooper()).postDelayed(this::finish, 1200);
         }
     }

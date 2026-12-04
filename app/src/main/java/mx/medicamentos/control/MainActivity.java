@@ -39,6 +39,16 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        String mode = Mode.get(this);
+        if (Mode.CUIDADOR.equals(mode)) {
+            startActivity(new Intent(this, CaregiverActivity.class));
+            finish();
+            return;
+        }
+        if (mode.isEmpty()) {
+            chooseMode();
+            return;
+        }
         Notifier.ensureChannel(this);
 
         LinearLayout root = new LinearLayout(this);
@@ -56,14 +66,14 @@ public class MainActivity extends Activity {
 
         tabsRow = Ui.row(this);
         tabsRow.setPadding(0, Ui.dp(this, 14), 0, 0);
-        String[] names = {"Hoy", "Medicinas", "Historial", "Cuidador"};
+        String[] names = {"Hoy", "Medicamentos", "Historial"};
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
             Button t = Ui.button(this, names[i], Ui.PRIMARIO, Ui.BLANCO);
-            t.setTextSize(14);
+            t.setTextSize(15);
             t.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
             t.setOnClickListener(v -> { tab = idx; render(); });
-            LinearLayout.LayoutParams lp = Ui.weight(i == 0 ? 0.8f : 1.1f);
+            LinearLayout.LayoutParams lp = Ui.weight(i == 1 ? 1.5f : 1f);
             if (i < names.length - 1) lp.rightMargin = Ui.dp(this, 5);
             tabsRow.addView(t, lp);
         }
@@ -92,16 +102,22 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
         Scheduler.scheduleNext(this);
+        BtService.start(this);
+        ready = true;
     }
+
+    private boolean ready;
 
     @Override
     protected void onResume() {
         super.onResume();
-        render();
+        if (ready) render();
     }
 
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        if (!ready) return;
+        if (code == 7 && Bt.granted(this, false)) linkCaregiver();
         render();
     }
 
@@ -123,8 +139,7 @@ public class MainActivity extends Activity {
         content.removeAllViews();
         if (tab == 0) renderToday();
         else if (tab == 1) renderMeds();
-        else if (tab == 2) renderHistory();
-        else renderCaregiver();
+        else renderHistory();
     }
 
     private void banner(String msg, String action, View.OnClickListener l) {
@@ -311,6 +326,11 @@ public class MainActivity extends Activity {
 
     private void record(Dose d, String status, String reason) {
         Store.record(this, d.med, d.at, status, reason);
+        if (Store.OMITIDO.equals(status)) {
+            String who = Store.patient(this).isEmpty() ? "El paciente" : Store.patient(this);
+            Link.offer(this, who + " no tomó " + d.med.name + (d.med.dose.isEmpty() ? "" : " " + d.med.dose)
+                    + " de las " + d.time + ". Motivo: " + reason + ".");
+        }
         Notifier.cancelIfDone(this, d.at);
         Toast.makeText(this, Store.TOMADO.equals(status) ? "Registrado: tomado" : "Registrado: no tomado",
                 Toast.LENGTH_SHORT).show();
@@ -347,6 +367,8 @@ public class MainActivity extends Activity {
             c.addView(hint);
             content.addView(c);
         }
+
+        renderLinkCard();
 
         LinearLayout test = Ui.card(this);
         test.addView(Ui.text(this, "Probar la alarma", 18, Ui.TINTA, true));
@@ -606,195 +628,115 @@ public class MainActivity extends Activity {
         startActivity(Intent.createChooser(i, "Compartir historial"));
     }
 
-    // ---------------------------------------------------------------- Cuidador
+    // ---------------------------------------------------------------- Modo y cuidador
 
-    private android.widget.CheckBox check(String label, boolean on) {
-        android.widget.CheckBox cb = new android.widget.CheckBox(this);
-        cb.setText(label);
-        cb.setTextSize(16);
-        cb.setTextColor(Ui.TINTA);
-        cb.setChecked(on);
-        cb.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), 0, Ui.dp(this, 6));
-        return cb;
-    }
-
-    private void askSms() {
-        if (checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.SEND_SMS}, 2);
-        }
-    }
-
-    private void openWhatsapp(String text) {
-        try {
-            startActivity(Caregiver.whatsapp(this, text));
-        } catch (Exception e) {
-            Toast.makeText(this, "No se encontró WhatsApp en este teléfono", Toast.LENGTH_LONG).show();
-        }
-    }
-
-    private void showReport(String title, String text) {
-        TextView t = Ui.text(this, text, 15, Ui.TINTA, false);
-        t.setTextIsSelectable(true);
-        ScrollView sv = new ScrollView(this);
-        sv.addView(padded(t));
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(title).setView(sv)
-                .setNegativeButton("Cerrar", null)
-                .setNeutralButton("Compartir", (d, w) -> startActivity(Intent.createChooser(
-                        new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text),
-                        "Compartir informe")));
-        if (Caregiver.configured(this)) b.setPositiveButton("WhatsApp", (d, w) -> openWhatsapp(text));
-        b.show();
-    }
-
-    private void renderCaregiver() {
-        // --- Datos del cuidador
-        LinearLayout who = Ui.card(this);
-        who.addView(Ui.text(this, "Cuidador o familiar", 20, Ui.TINTA, true));
-        who.addView(Ui.text(this, "Recibirá avisos si una toma no se confirma y el informe diario.", 15, Ui.GRIS, false));
-        EditText name = Ui.input(this, "Nombre (ej. Ana, hija)", Caregiver.name(this));
-        EditText tel = Ui.input(this, "Celular a 10 dígitos", Caregiver.phone(this));
-        tel.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
-        who.addView(name, Ui.marginTop(this, 8));
-        who.addView(tel);
-        Button save = Ui.button(this, "Guardar cuidador", Ui.PRIMARIO, Ui.BLANCO);
-        save.setOnClickListener(v -> {
-            String d = Caregiver.digits(tel.getText().toString());
-            if (d.length() < 10) { tel.setError("Escribe un celular de 10 dígitos"); return; }
-            Caregiver.set(this, "nombre", name.getText().toString().trim());
-            Caregiver.set(this, "tel", tel.getText().toString().trim());
-            if (Caregiver.smsOn(this)) askSms();
-            Scheduler.scheduleNext(this);
-            Toast.makeText(this, "Cuidador guardado", Toast.LENGTH_SHORT).show();
-            render();
+    private void chooseMode() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_VERTICAL);
+        int p = Ui.dp(this, 24);
+        root.setPadding(p, p, p, p);
+        root.setBackgroundColor(Ui.PRIMARIO);
+        root.addView(Ui.text(this, "Mis Medicamentos", 32, Ui.BLANCO, true));
+        TextView q = Ui.text(this, "¿Quién usará este celular?", 20, Ui.ARENA, false);
+        q.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 24));
+        root.addView(q);
+        Button pat = Ui.button(this, "Soy el paciente\nRecordatorios de mis medicamentos", Ui.BLANCO, Ui.VERDE_OSCURO);
+        pat.setMinHeight(Ui.dp(this, 84));
+        pat.setOnClickListener(v -> { Mode.set(this, Mode.PACIENTE); recreate(); });
+        root.addView(pat, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        Button car = Ui.button(this, "Soy cuidador o familiar\nVer la información de mi paciente", Ui.DORADO, Ui.VERDE_OSCURO);
+        car.setMinHeight(Ui.dp(this, 84));
+        car.setOnClickListener(v -> {
+            Mode.set(this, Mode.CUIDADOR);
+            startActivity(new Intent(this, CaregiverActivity.class));
+            finish();
         });
-        who.addView(save, Ui.marginTop(this, 10));
-        content.addView(who);
+        root.addView(car, Ui.marginTop(this, 14));
+        setContentView(root);
+    }
 
-        boolean ready = Caregiver.configured(this);
-
-        // --- Avisos
-        LinearLayout av = Ui.card(this);
-        av.addView(Ui.text(this, "Avisos al cuidador", 20, Ui.TINTA, true));
-        final int[] opts = {0, 15, 30, 60, 120};
-        final String[] labels = {"No avisar", "15 minutos", "30 minutos", "1 hora", "2 horas"};
-        int cur = Caregiver.delay(this);
-        String curLabel = labels[0];
-        for (int i = 0; i < opts.length; i++) if (opts[i] == cur) curLabel = labels[i];
-        av.addView(Ui.text(this, "Avisar si no confirma la toma después de:", 16, Ui.TINTA, false), Ui.marginTop(this, 8));
-        Button delayBtn = Ui.button(this, curLabel, Ui.FONDO_BOTON, Ui.PRIMARIO);
-        delayBtn.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Tiempo de espera")
-                .setItems(labels, (d, w) -> { Caregiver.set(this, "espera", opts[w]); render(); }).show());
-        av.addView(delayBtn, Ui.marginTop(this, 6));
-        android.widget.CheckBox missed = check("Avisar en cuanto marque \"No lo tomé\"", Caregiver.onMissed(this));
-        missed.setOnCheckedChangeListener((b, on) -> Caregiver.set(this, "avisarOmitida", on));
-        av.addView(missed, Ui.marginTop(this, 6));
-        android.widget.CheckBox sms = check("Enviar automáticamente por SMS", Caregiver.smsOn(this));
-        sms.setOnCheckedChangeListener((b, on) -> { Caregiver.set(this, "sms", on); if (on) askSms(); render(); });
-        av.addView(sms);
-        String how = Caregiver.smsOn(this)
-                ? (Caregiver.canSms(this)
-                    ? "El SMS se envía solo, sin tocar nada (usa el saldo o plan del teléfono). Además verás una notificación con botón para mandarlo por WhatsApp."
-                    : "Falta el permiso de SMS. Sin él, solo verás una notificación con botón para mandarlo por WhatsApp.")
-                : "Verás una notificación con botón para mandar el aviso por WhatsApp (requiere un toque).";
-        av.addView(Ui.text(this, how, 14, Caregiver.smsOn(this) && !Caregiver.canSms(this) ? Ui.ROJO : Ui.GRIS, false));
-        if (Caregiver.smsOn(this) && !Caregiver.canSms(this)) {
-            Button perm = Ui.button(this, "1. Pedir permiso de SMS", Ui.DORADO, Ui.VERDE_OSCURO);
-            perm.setOnClickListener(v -> askSms());
-            av.addView(perm, Ui.marginTop(this, 8));
-            LinearLayout steps = new LinearLayout(this);
-            steps.setOrientation(LinearLayout.VERTICAL);
-            steps.setBackground(Ui.round(this, Ui.AMBAR_CLARO, 12));
-            int sp = Ui.dp(this, 12);
-            steps.setPadding(sp, sp, sp, sp);
-            steps.addView(Ui.text(this, "Si no aparece el aviso o \"Permitir\" sale en gris (Android 15 o más reciente):", 15, Ui.AMBAR, true));
-            steps.addView(Ui.text(this, "a) Toca el botón 2 para abrir la información de la app.\n"
-                    + "b) Toca los 3 puntos ⋮ arriba a la derecha → \"Permitir ajustes restringidos\" y confirma con tu PIN o huella.\n"
-                    + "c) Entra a Permisos → SMS → Permitir.\n"
-                    + "d) Regresa a la app.", 15, Ui.TINTA, false));
-            Button info = Ui.button(this, "2. Abrir información de la app", Ui.FONDO_BOTON, Ui.PRIMARIO);
-            info.setOnClickListener(v -> openSettings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:" + getPackageName()))));
-            steps.addView(info, Ui.marginTop(this, 10));
-            av.addView(steps, Ui.marginTop(this, 10));
-        }
-        if (ready) {
-            LinearLayout r = Ui.row(this);
-            r.setLayoutParams(Ui.marginTop(this, 10));
-            String test = "Prueba de Mis Medicamentos: así recibirás los avisos de " +
-                    (Store.patient(this).isEmpty() ? "tu familiar" : Store.patient(this)) + ".";
-            Button tSms = Ui.button(this, "Probar SMS", Ui.FONDO_BOTON, Ui.PRIMARIO);
-            tSms.setOnClickListener(v -> {
-                askSms();
-                boolean ok = Caregiver.sendSms(this, test);
-                Toast.makeText(this, ok ? "SMS de prueba enviado" : "No se pudo enviar (revisa el permiso de SMS)", Toast.LENGTH_LONG).show();
-                render();
+    private void renderLinkCard() {
+        LinearLayout c = Ui.card(this);
+        c.addView(Ui.text(this, "Mi cuidador", 18, Ui.TINTA, true));
+        int n = Link.count(this);
+        c.addView(Ui.text(this, n == 0
+                ? "Vincula a un familiar o cuidador para que vea tus tomas en su celular (por Bluetooth cuando estén cerca, o por WhatsApp)."
+                : (n == 1 ? "Tienes 1 cuidador vinculado." : "Tienes " + n + " cuidadores vinculados.")
+                  + " Ve tus tomas cuando sus celulares están cerca, y tú puedes enviarle avisos por WhatsApp a un toque.",
+                15, Ui.GRIS, false));
+        Button link = Ui.button(this, n == 0 ? "Vincular a mi cuidador" : "Vincular otro cuidador", Ui.PRIMARIO, Ui.BLANCO);
+        link.setOnClickListener(v -> linkCaregiver());
+        c.addView(link, Ui.marginTop(this, 10));
+        if (n > 0) {
+            Button send = Ui.button(this, "Enviar resumen de hoy por WhatsApp", Ui.VERDE, Ui.BLANCO);
+            send.setOnClickListener(v -> {
+                long t = System.currentTimeMillis();
+                Wa.open(this, Link.whatsapp(this, Report.build(this, t - 24L * 3600 * 1000, t + 60000)));
             });
-            Button tWa = Ui.button(this, "Probar WhatsApp", Ui.FONDO_BOTON, Ui.PRIMARIO);
-            tWa.setOnClickListener(v -> openWhatsapp(test));
-            LinearLayout.LayoutParams l1 = Ui.weight(1);
-            l1.rightMargin = Ui.dp(this, 8);
-            r.addView(tSms, l1);
-            r.addView(tWa, Ui.weight(1));
-            av.addView(r);
+            c.addView(send, Ui.marginTop(this, 8));
+            Button revoke = Ui.button(this, "Quitar acceso a mis cuidadores", Ui.ROJO_CLARO, Ui.ROJO);
+            revoke.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setTitle("¿Quitar el acceso?")
+                    .setMessage("Tus cuidadores ya no recibirán tu información por Bluetooth. Puedes volver a vincularlos cuando quieras.")
+                    .setPositiveButton("Quitar acceso", (d, w) -> { Link.revokeAll(this); Scheduler.scheduleReport(this); render(); })
+                    .setNegativeButton("Cancelar", null).show());
+            c.addView(revoke, Ui.marginTop(this, 8));
         }
-        if (!ready) av.setAlpha(0.55f);
-        content.addView(av);
+        content.addView(c);
+    }
 
-        // --- Informe diario
-        LinearLayout inf = Ui.card(this);
-        inf.addView(Ui.text(this, "Informe automático cada 24 h", 20, Ui.TINTA, true));
-        inf.addView(Ui.text(this, "Resume las tomas del día: tomadas, no tomadas con su motivo y sin registrar, con el % de apego.", 15, Ui.GRIS, false));
-        android.widget.CheckBox on = check("Generar informe diario", Caregiver.reportOn(this));
-        on.setOnCheckedChangeListener((b, v) -> { Caregiver.set(this, "informe", v); Scheduler.scheduleReport(this); });
-        inf.addView(on, Ui.marginTop(this, 6));
-        Button hour = Ui.button(this, "Hora del informe: " + Caregiver.reportTime(this), Ui.FONDO_BOTON, Ui.PRIMARIO);
-        hour.setOnClickListener(v -> {
-            String[] hp = Caregiver.reportTime(this).split(":");
-            new TimePickerDialog(this, (tp, h, mi) -> {
-                Caregiver.set(this, "informeHora", String.format(Locale.US, "%02d:%02d", h, mi));
+    private void linkCaregiver() {
+        if (!Bt.granted(this, false)) {
+            requestPermissions(Bt.perms(false), 7);
+            return;
+        }
+        if (Bt.adapter(this) == null) {
+            Toast.makeText(this, "Este celular no tiene Bluetooth", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final int before = Link.count(this);
+        String code = Link.newCode(this);
+        BtService.start(this);
+        try {
+            startActivity(new Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+                    .putExtra(android.bluetooth.BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300));
+        } catch (Exception ignored) { }
+
+        String phone = "";
+        try { phone = Bt.adapter(this).getName(); } catch (SecurityException ignored) { }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 20);
+        box.setPadding(p, p / 2, p, 0);
+        box.addView(Ui.text(this, "Código para tu cuidador:", 16, Ui.GRIS, false));
+        TextView big = Ui.text(this, code.substring(0, 3) + " " + code.substring(3), 44, Ui.PRIMARIO, true);
+        big.setGravity(Gravity.CENTER);
+        box.addView(big);
+        box.addView(Ui.text(this, "1. Acepta si el celular pide hacerse visible por Bluetooth.\n"
+                + "2. En el celular del cuidador: \"+ Vincular paciente\" → elige "
+                + (phone == null || phone.isEmpty() ? "este celular" : "\"" + phone + "\"")
+                + " → escribe el código.\n3. Si aparece una solicitud de emparejamiento, acéptala.\n\n"
+                + "Mantén esta pantalla abierta. El código vence en 15 minutos.", 15, Ui.TINTA, false));
+        AlertDialog dlg = new AlertDialog.Builder(this).setTitle("Vincular a mi cuidador").setView(box)
+                .setNegativeButton("Cerrar", null).create();
+        android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        Runnable[] watch = new Runnable[1];
+        watch[0] = () -> {
+            if (!dlg.isShowing()) return;
+            if (Link.count(this) > before) {
+                dlg.dismiss();
                 Scheduler.scheduleReport(this);
+                new AlertDialog.Builder(this).setTitle("¡Cuidador vinculado!")
+                        .setMessage("Tu cuidador verá tus tomas cuando sus celulares estén cerca. Tus recordatorios siguen igual.")
+                        .setPositiveButton("Listo", null).show();
                 render();
-            }, Integer.parseInt(hp[0]), Integer.parseInt(hp[1]), false).show();
-        });
-        inf.addView(hour, Ui.marginTop(this, 6));
-        android.widget.CheckBox isms = check("Enviarlo al cuidador por SMS", Caregiver.reportSms(this));
-        isms.setOnCheckedChangeListener((b, v) -> { Caregiver.set(this, "informeSms", v); if (v) askSms(); });
-        inf.addView(isms);
-        Button now = Ui.button(this, "Ver informe de hoy", Ui.PRIMARIO, Ui.BLANCO);
-        now.setOnClickListener(v -> {
-            long t = System.currentTimeMillis();
-            showReport("Informe de hoy", Report.build(this, t - 24L * 3600 * 1000, t + 60000));
-        });
-        inf.addView(now, Ui.marginTop(this, 10));
-
-        List<String[]> saved = Report.saved(this);
-        if (!saved.isEmpty()) {
-            inf.addView(Ui.text(this, "Informes anteriores", 16, Ui.TINTA, true), Ui.marginTop(this, 14));
-            int n = 0;
-            for (String[] rp : saved) {
-                if (n++ >= 14) break;
-                TextView it = Ui.text(this, "📄 " + rp[0], 16, Ui.PRIMARIO, false);
-                it.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
-                it.setOnClickListener(v -> showReport("Informe · " + rp[0], rp[1]));
-                inf.addView(it);
+                return;
             }
-        }
-        content.addView(inf);
-
-        // --- Bitácora
-        List<String[]> logs = Caregiver.logs(this);
-        if (!logs.isEmpty()) {
-            LinearLayout lg = Ui.card(this);
-            lg.addView(Ui.text(this, "Últimos avisos", 18, Ui.TINTA, true));
-            int n = 0;
-            for (String[] l : logs) {
-                if (n++ >= 10) break;
-                TextView h = Ui.text(this, l[0], 14, Ui.GRIS, true);
-                h.setPadding(0, Ui.dp(this, 8), 0, 0);
-                lg.addView(h);
-                lg.addView(Ui.text(this, l[1], 14, Ui.TINTA, false));
-            }
-            content.addView(lg);
-        }
+            h.postDelayed(watch[0], 1500);
+        };
+        dlg.show();
+        h.postDelayed(watch[0], 1500);
     }
 }
