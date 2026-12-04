@@ -698,9 +698,24 @@ public class MainActivity extends Activity {
                 : "Verás una notificación con botón para mandar el aviso por WhatsApp (requiere un toque).";
         av.addView(Ui.text(this, how, 14, Caregiver.smsOn(this) && !Caregiver.canSms(this) ? Ui.ROJO : Ui.GRIS, false));
         if (Caregiver.smsOn(this) && !Caregiver.canSms(this)) {
-            Button perm = Ui.button(this, "Dar permiso de SMS", Ui.DORADO, Ui.VERDE_OSCURO);
+            Button perm = Ui.button(this, "1. Pedir permiso de SMS", Ui.DORADO, Ui.VERDE_OSCURO);
             perm.setOnClickListener(v -> askSms());
             av.addView(perm, Ui.marginTop(this, 8));
+            LinearLayout steps = new LinearLayout(this);
+            steps.setOrientation(LinearLayout.VERTICAL);
+            steps.setBackground(Ui.round(this, Ui.AMBAR_CLARO, 12));
+            int sp = Ui.dp(this, 12);
+            steps.setPadding(sp, sp, sp, sp);
+            steps.addView(Ui.text(this, "Si no aparece el aviso o \"Permitir\" sale en gris (Android 15 o más reciente):", 15, Ui.AMBAR, true));
+            steps.addView(Ui.text(this, "a) Toca el botón 2 para abrir la información de la app.\n"
+                    + "b) Toca los 3 puntos ⋮ arriba a la derecha → \"Permitir ajustes restringidos\" y confirma con tu PIN o huella.\n"
+                    + "c) Entra a Permisos → SMS → Permitir.\n"
+                    + "d) Regresa a la app.", 15, Ui.TINTA, false));
+            Button info = Ui.button(this, "2. Abrir información de la app", Ui.FONDO_BOTON, Ui.PRIMARIO);
+            info.setOnClickListener(v -> openSettings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName()))));
+            steps.addView(info, Ui.marginTop(this, 10));
+            av.addView(steps, Ui.marginTop(this, 10));
         }
         if (ready) {
             LinearLayout r = Ui.row(this);
