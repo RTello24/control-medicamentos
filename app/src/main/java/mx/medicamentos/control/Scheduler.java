@@ -15,6 +15,8 @@ public class Scheduler {
     public static final String ACTION_ALARM = "mx.medicamentos.control.ALARMA";
     public static final String ACTION_SNOOZE = "mx.medicamentos.control.POSPUESTA";
     public static final String ACTION_TEST = "mx.medicamentos.control.PRUEBA";
+    public static final String ACTION_CHECK = "mx.medicamentos.control.REVISAR";
+    public static final String ACTION_REPORT = "mx.medicamentos.control.INFORME";
     public static final String EXTRA_AT = "at";
 
     /** Hora "HH:mm" en el día indicado por base, en milisegundos. */
@@ -77,6 +79,7 @@ public class Scheduler {
     }
 
     public static void scheduleNext(Context c) {
+        scheduleReport(c);
         AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         long best = next(c);
         Intent i = new Intent(c, AlarmReceiver.class).setAction(ACTION_ALARM);
@@ -107,6 +110,48 @@ public class Scheduler {
         PendingIntent pi = PendingIntent.getBroadcast(c, 999, i,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         setExact(c, am, System.currentTimeMillis() + seconds * 1000L, pi);
+    }
+
+    /** Revisa X minutos después si la toma quedó sin registrar, para avisar al cuidador. */
+    public static void scheduleCheck(Context c, long at) {
+        int min = Caregiver.delay(c);
+        if (min <= 0 || !Caregiver.configured(c)) return;
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        Intent i = new Intent(c, AlarmReceiver.class).setAction(ACTION_CHECK).putExtra(EXTRA_AT, at);
+        int code = 5000000 + (int) ((at / 60000L) % 1000000L);
+        PendingIntent pi = PendingIntent.getBroadcast(c, code, i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        setQuiet(am, at + min * 60000L, pi);
+    }
+
+    /** Programa el informe diario a la hora elegida. */
+    public static void scheduleReport(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        Intent i = new Intent(c, AlarmReceiver.class).setAction(ACTION_REPORT);
+        if (!Caregiver.reportOn(c)) {
+            PendingIntent old = PendingIntent.getBroadcast(c, 3, i,
+                    PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+            if (old != null) am.cancel(old);
+            return;
+        }
+        Calendar day = Calendar.getInstance();
+        long when = at(Caregiver.reportTime(c), day);
+        if (when <= System.currentTimeMillis() + 1000) {
+            day.add(Calendar.DAY_OF_YEAR, 1);
+            when = at(Caregiver.reportTime(c), day);
+        }
+        i.putExtra(EXTRA_AT, when);
+        PendingIntent pi = PendingIntent.getBroadcast(c, 3, i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        setQuiet(am, when, pi);
+    }
+
+    private static void setQuiet(AlarmManager am, long when, PendingIntent pi) {
+        try {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+        } catch (SecurityException e) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pi);
+        }
     }
 
     private static void setExact(Context c, AlarmManager am, long when, PendingIntent pi) {

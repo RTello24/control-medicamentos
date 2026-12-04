@@ -149,6 +149,7 @@ public class Store {
         e.recorded = System.currentTimeMillis();
         list.add(e);
         saveEntries(c, list);
+        Caregiver.onRecorded(c, m, scheduled, status, e.reason);
     }
 
     // ---------- Ajustes ----------

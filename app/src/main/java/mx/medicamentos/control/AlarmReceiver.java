@@ -15,9 +15,21 @@ public class AlarmReceiver extends BroadcastReceiver {
             return;
         }
         long at = intent.getLongExtra(Scheduler.EXTRA_AT, 0);
+        if (Scheduler.ACTION_CHECK.equals(action)) {
+            if (at > 0) Caregiver.onCheck(c, at);
+            return;
+        }
+        if (Scheduler.ACTION_REPORT.equals(action)) {
+            Report.runDaily(c, at > 0 ? at : System.currentTimeMillis());
+            Scheduler.scheduleReport(c);
+            return;
+        }
         if (at > 0) {
             List<Store.Med> due = Scheduler.pendingAt(c, at);
-            if (!due.isEmpty()) Notifier.show(c, at, due, false);
+            if (!due.isEmpty()) {
+                Notifier.show(c, at, due, false);
+                if (Scheduler.ACTION_ALARM.equals(action)) Scheduler.scheduleCheck(c, at);
+            }
         }
         if (Scheduler.ACTION_ALARM.equals(action)) Scheduler.scheduleNext(c);
     }
